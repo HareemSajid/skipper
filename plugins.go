@@ -1,8 +1,8 @@
 package skipper
 
 import (
+	"errors"
 	"fmt"
-
 	"os"
 	"path/filepath"
 	"plugin"
@@ -22,7 +22,7 @@ func (o *Options) findAndLoadPlugins() error {
 			if err != nil {
 				// don't fail when default plugin dir is missing
 				if _, ok := err.(*os.PathError); ok && dir == DefaultPluginDir {
-					return err
+					return nil
 				}
 
 				log.Fatalf("failed to search for plugins: %s", err)
@@ -57,19 +57,19 @@ func (o *Options) findAndLoadPlugins() error {
 		log.Printf("attempting to load plugin from %s", path)
 		mod, err := plugin.Open(path)
 		if err != nil {
-			return fmt.Errorf("open plugin %s from %s: %s", name, path, err)
+			return fmt.Errorf("open plugin %s from %s: %w", name, path, err)
 		}
 
 		conf, err := readPluginConfig(path)
 		if err != nil {
-			return fmt.Errorf("failed to read config for %s: %s", path, err)
+			return fmt.Errorf("failed to read config for %s: %w", path, err)
 		}
 
 		if !pluginIsLoaded(done, name, "InitPlugin") {
 			if sym, err := mod.Lookup("InitPlugin"); err == nil {
 				fltrs, preds, dcs, err := initPlugin(sym, path, conf)
 				if err != nil {
-					return fmt.Errorf("filter plugin %s returned: %s", path, err)
+					return fmt.Errorf("filter plugin %s returned: %w", path, err)
 				}
 				o.CustomFilters = append(o.CustomFilters, fltrs...)
 				o.CustomPredicates = append(o.CustomPredicates, preds...)
@@ -86,7 +86,7 @@ func (o *Options) findAndLoadPlugins() error {
 			if sym, err := mod.Lookup("InitFilter"); err == nil {
 				spec, err := initFilterPlugin(sym, path, conf)
 				if err != nil {
-					return fmt.Errorf("filter plugin %s returned: %s", path, err)
+					return fmt.Errorf("filter plugin %s returned: %w", path, err)
 				}
 				o.CustomFilters = append(o.CustomFilters, spec)
 				log.Printf("filter plugin %s loaded from %s", name, path)
@@ -100,7 +100,7 @@ func (o *Options) findAndLoadPlugins() error {
 			if sym, err := mod.Lookup("InitPredicate"); err == nil {
 				spec, err := initPredicatePlugin(sym, path, conf)
 				if err != nil {
-					return fmt.Errorf("predicate plugin %s returned: %s", path, err)
+					return fmt.Errorf("predicate plugin %s returned: %w", path, err)
 				}
 				o.CustomPredicates = append(o.CustomPredicates, spec)
 				log.Printf("predicate plugin %s loaded from %s", name, path)
@@ -114,7 +114,7 @@ func (o *Options) findAndLoadPlugins() error {
 			if sym, err := mod.Lookup("InitDataClient"); err == nil {
 				spec, err := initDataClientPlugin(sym, path, conf)
 				if err != nil {
-					return fmt.Errorf("data client plugin %s returned: %s", path, err)
+					return fmt.Errorf("data client plugin %s returned: %w", path, err)
 				}
 				o.CustomDataClients = append(o.CustomDataClients, spec)
 				log.Printf("data client plugin %s loaded from %s", name, path)
@@ -163,7 +163,7 @@ func (o *Options) loadPlugins(found map[string]string, done map[string][]string)
 		}
 		fltrs, preds, dcs, err := loadPlugin(path, plug[1:])
 		if err != nil {
-			return fmt.Errorf("failed to load plugin %s: %s", path, err)
+			return fmt.Errorf("failed to load plugin %s: %w", path, err)
 		}
 
 		o.CustomFilters = append(o.CustomFilters, fltrs...)
@@ -179,17 +179,17 @@ func (o *Options) loadPlugins(found map[string]string, done map[string][]string)
 func loadPlugin(path string, args []string) ([]filters.Spec, []routing.PredicateSpec, []routing.DataClient, error) {
 	mod, err := plugin.Open(path)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("open multitype plugin %s: %s", path, err)
+		return nil, nil, nil, fmt.Errorf("open multitype plugin %s: %w", path, err)
 	}
 
 	conf, err := readPluginConfig(path)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to read config for %s: %s", path, err)
+		return nil, nil, nil, fmt.Errorf("failed to read config for %s: %w", path, err)
 	}
 
 	sym, err := mod.Lookup("InitPlugin")
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("lookup module symbol failed for %s: %s", path, err)
+		return nil, nil, nil, fmt.Errorf("lookup module symbol failed for %s: %w", path, err)
 	}
 	return initPlugin(sym, path, append(conf, args...))
 }
@@ -201,7 +201,7 @@ func initPlugin(sym plugin.Symbol, path string, args []string) ([]filters.Spec, 
 	}
 	fltrs, preds, dcs, err := fn(args)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("plugin %s returned: %s", path, err)
+		return nil, nil, nil, fmt.Errorf("plugin %s returned: %w", path, err)
 	}
 	return fltrs, preds, dcs, nil
 }
@@ -215,7 +215,7 @@ func (o *Options) loadFilterPlugins(found map[string]string, done map[string][]s
 		}
 		spec, err := loadFilterPlugin(path, fltr[1:])
 		if err != nil {
-			return fmt.Errorf("failed to load plugin %s: %s", path, err)
+			return fmt.Errorf("failed to load plugin %s: %w", path, err)
 		}
 		o.CustomFilters = append(o.CustomFilters, spec)
 		log.Printf("loaded plugin %s (%s) from %s", name, spec.Name(), path)
@@ -227,17 +227,17 @@ func (o *Options) loadFilterPlugins(found map[string]string, done map[string][]s
 func loadFilterPlugin(path string, args []string) (filters.Spec, error) {
 	mod, err := plugin.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open filter plugin %s: %s", path, err)
+		return nil, fmt.Errorf("open filter plugin %s: %w", path, err)
 	}
 
 	conf, err := readPluginConfig(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read config for %s: %s", path, err)
+		return nil, fmt.Errorf("failed to read config for %s: %w", path, err)
 	}
 
 	sym, err := mod.Lookup("InitFilter")
 	if err != nil {
-		return nil, fmt.Errorf("lookup module symbol failed for %s: %s", path, err)
+		return nil, fmt.Errorf("lookup module symbol failed for %s: %w", path, err)
 	}
 	return initFilterPlugin(sym, path, append(conf, args...))
 }
@@ -249,7 +249,7 @@ func initFilterPlugin(sym plugin.Symbol, path string, args []string) (filters.Sp
 	}
 	spec, err := fn(args)
 	if err != nil {
-		return nil, fmt.Errorf("plugin %s returned: %s", path, err)
+		return nil, fmt.Errorf("plugin %s returned: %w", path, err)
 	}
 	return spec, nil
 }
@@ -263,7 +263,7 @@ func (o *Options) loadPredicatePlugins(found map[string]string, done map[string]
 		}
 		spec, err := loadPredicatePlugin(path, pred[1:])
 		if err != nil {
-			return fmt.Errorf("failed to load plugin %s: %s", path, err)
+			return fmt.Errorf("failed to load plugin %s: %w", path, err)
 		}
 		o.CustomPredicates = append(o.CustomPredicates, spec)
 		log.Printf("loaded plugin %s (%s) from %s", name, spec.Name(), path)
@@ -275,16 +275,16 @@ func (o *Options) loadPredicatePlugins(found map[string]string, done map[string]
 func loadPredicatePlugin(path string, args []string) (routing.PredicateSpec, error) {
 	mod, err := plugin.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open predicate module %s: %s", path, err)
+		return nil, fmt.Errorf("open predicate module %s: %w", path, err)
 	}
 
 	conf, err := readPluginConfig(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read config for %s: %s", path, err)
+		return nil, fmt.Errorf("failed to read config for %s: %w", path, err)
 	}
 	sym, err := mod.Lookup("InitPredicate")
 	if err != nil {
-		return nil, fmt.Errorf("lookup module symbol failed for %s: %s", path, err)
+		return nil, fmt.Errorf("lookup module symbol failed for %s: %w", path, err)
 	}
 	return initPredicatePlugin(sym, path, append(conf, args...))
 }
@@ -296,7 +296,7 @@ func initPredicatePlugin(sym plugin.Symbol, path string, args []string) (routing
 	}
 	spec, err := fn(args)
 	if err != nil {
-		return nil, fmt.Errorf("plugin %s returned: %s", path, err)
+		return nil, fmt.Errorf("plugin %s returned: %w", path, err)
 	}
 	return spec, nil
 }
@@ -310,7 +310,7 @@ func (o *Options) loadDataClientPlugins(found map[string]string, done map[string
 		}
 		spec, err := loadDataClientPlugin(path, pred[1:])
 		if err != nil {
-			return fmt.Errorf("failed to load plugin %s: %s", path, err)
+			return fmt.Errorf("failed to load plugin %s: %w", path, err)
 		}
 		o.CustomDataClients = append(o.CustomDataClients, spec)
 		log.Printf("loaded plugin %s from %s", name, path)
@@ -322,17 +322,17 @@ func (o *Options) loadDataClientPlugins(found map[string]string, done map[string
 func loadDataClientPlugin(path string, args []string) (routing.DataClient, error) {
 	mod, err := plugin.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open data client module %s: %s", path, err)
+		return nil, fmt.Errorf("open data client module %s: %w", path, err)
 	}
 
 	conf, err := readPluginConfig(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read config for %s: %s", path, err)
+		return nil, fmt.Errorf("failed to read config for %s: %w", path, err)
 	}
 
 	sym, err := mod.Lookup("InitDataClient")
 	if err != nil {
-		return nil, fmt.Errorf("lookup module symbol failed for %s: %s", path, err)
+		return nil, fmt.Errorf("lookup module symbol failed for %s: %w", path, err)
 	}
 	return initDataClientPlugin(sym, path, append(conf, args...))
 }
@@ -344,7 +344,7 @@ func initDataClientPlugin(sym plugin.Symbol, path string, args []string) (routin
 	}
 	spec, err := fn(args)
 	if err != nil {
-		return nil, fmt.Errorf("module %s returned: %s", path, err)
+		return nil, fmt.Errorf("module %s returned: %w", path, err)
 	}
 	return spec, nil
 }
